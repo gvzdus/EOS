@@ -1,0 +1,62 @@
+# nfpm definition of the Akkudoktor-EOS packages (.deb and .rpm).
+# scripts/build-inside.sh expands the ${...} values (config.env and build) before nfpm runs.
+name: ${PKG_NAME}
+arch: ${PKG_ARCH}
+platform: linux
+version: ${PKG_VERSION}
+version_schema: none
+release: ${PKG_RELEASE}
+section: misc
+priority: optional
+maintainer: ${PKG_MAINTAINER}
+vendor: ${PKG_VENDOR}
+homepage: ${PKG_HOMEPAGE}
+license: ${PKG_LICENSE}
+description: |
+  Energy optimization system Akkudoktor-EOS
+  Forecasts PV yield, load and prices and plans batteries, heat pumps and
+  electric vehicles. Runs the EOS REST server and the EOSdash dashboard as
+  the systemd service ${PKG_NAME}. Ships its own Python ${PYTHON_VERSION}.
+
+deb:
+  compression: xz
+rpm:
+  compression: xz
+
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.28)
+      - libstdc++6
+  rpm:
+    depends:
+      - glibc >= 2.28
+      - libstdc++
+
+contents:
+  - src: /opt/${PKG_NAME}
+    dst: /opt/${PKG_NAME}
+    type: tree
+  - src: /stage/${PKG_NAME}.service
+    dst: /usr/lib/systemd/system/${PKG_NAME}.service
+    file_info:
+      mode: 0644
+  - dst: /etc/${PKG_NAME}
+    type: dir
+    file_info:
+      mode: 0750
+      owner: ${PKG_USER}
+      group: ${PKG_USER}
+  - src: /stage/eos.env
+    dst: /etc/${PKG_NAME}/eos.env
+    type: config|noreplace
+    file_info:
+      mode: 0640
+      owner: ${PKG_USER}
+      group: ${PKG_USER}
+
+scripts:
+  preinstall: /stage/preinstall.sh
+  postinstall: /stage/postinstall.sh
+  preremove: /stage/preremove.sh
+  postremove: /stage/postremove.sh

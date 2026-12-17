@@ -1,0 +1,96 @@
+name: packages
+
+# Builds the Linux packages (.deb and .rpm) for amd64 and arm64, installs and runs them in
+# all target distributions (packaging/test.sh) and publishes them to the signed package
+# repository (packaging/repo.sh). See packaging/README.md.
+#
+# Publishing needs the environment "packages" with these secrets:
+#   REPO_SIGNING_KEY   armored private GPG key, fingerprint REPO_KEY_FINGERPRINT in config.env
+#   REPO_SSH_KEY       private SSH key that may write to REPO_UPLOAD_TARGET
+#   REPO_KNOWN_HOSTS   host key line(s) of the server (ssh-keyscan <host>)
+
+permissions:
+  contents: read
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish to the package repository"
+        type: boolean
+        default: false
+
+concurrency:
+  # One publish at a time: the repository is fetched, extended and uploaded as a whole.
+  group: packages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # The EOS version is read with scripts/get_version.py (Python >= 3.11).
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Build
+        run: packaging/build.sh ${{ matrix.arch }}
+
+      - name: Install and run in all target distributions
+        run: packaging/test.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-${{ matrix.arch }}
+          path: dist/packages/
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: build
+    if: github.event_name == 'push' || inputs.publish
+    runs-on: ubuntu-24.04
+    environment: packages
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: packages-*
+          path: dist/packages/
+          merge-multiple: true
+
+      - name: Publish
+        env:
+          REPO_SIGNING_KEY: ${{ secrets.REPO_SIGNING_KEY }}
+          REPO_SSH_KEY: ${{ secrets.REPO_SSH_KEY }}
+          REPO_KNOWN_HOSTS: ${{ secrets.REPO_KNOWN_HOSTS }}
+        run: |
+          secrets_dir="$RUNNER_TEMP/repo-secrets"
+          install -d -m 0700 "$secrets_dir"
+          printf '%s\n' "$REPO_SIGNING_KEY" > "$secrets_dir/signing-key.asc"
+          printf '%s\n' "$REPO_SSH_KEY" > "$secrets_dir/ssh-key"
+          printf '%s\n' "$REPO_KNOWN_HOSTS" > "$secrets_dir/known_hosts"
+          chmod 0600 "$secrets_dir"/*
+          REPO_SIGNING_KEY_FILE="$secrets_dir/signing-key.asc" \
+          REPO_SSH_KEY="$secrets_dir/ssh-key" \
+          REPO_KNOWN_HOSTS="$secrets_dir/known_hosts" \
+            packaging/repo.sh --publish
+          rm -rf "$secrets_dir"

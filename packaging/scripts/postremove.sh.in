@@ -1,0 +1,22 @@
+#!/bin/sh
+# Runs after the files are removed (.deb postrm and .rpm %postun).
+# .deb: $1 = remove, purge, upgrade, ... .rpm: $1 = 0 (removal) or 1 (upgrade).
+# Data and configuration stay on removal; .deb purge deletes them. The system user
+# stays, so files that are left keep a valid owner.
+set -e
+
+PKG_NAME=@PKG_NAME@
+
+case "$1" in
+    remove|0)
+        # Byte code written at run time is not part of the package.
+        rm -rf "/opt/$PKG_NAME"
+        ;;
+    purge)
+        rm -rf "/opt/$PKG_NAME" "/etc/$PKG_NAME" "/var/lib/$PKG_NAME" "/var/cache/$PKG_NAME"
+        ;;
+esac
+
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload >/dev/null 2>&1 || true
+fi

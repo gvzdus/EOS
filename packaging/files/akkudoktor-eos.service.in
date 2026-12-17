@@ -1,0 +1,47 @@
+[Unit]
+Description=Akkudoktor-EOS energy optimization server
+Documentation=https://akkudoktor-eos.readthedocs.io/
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=@PKG_USER@
+Group=@PKG_USER@
+WorkingDirectory=/var/lib/@PKG_NAME@
+
+# Defaults. Values in the environment files below override them.
+Environment=EOS_BUILD_VERSION=@EOS_VERSION@
+Environment=EOS_DATA_DIR=/var/lib/@PKG_NAME@
+Environment=EOS_CONFIG_DIR=/etc/@PKG_NAME@
+Environment=NUMBA_CACHE_DIR=/var/cache/@PKG_NAME@/numba
+Environment=MPLCONFIGDIR=/var/cache/@PKG_NAME@/matplotlib
+Environment=OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=-/etc/@PKG_NAME@/eos.env
+# Generated on installation (EOSdash session key), not part of the package.
+EnvironmentFile=-/etc/@PKG_NAME@/secrets.env
+
+ExecStart=/opt/@PKG_NAME@/venv/bin/python -m akkudoktoreos.server.eos
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+
+StateDirectory=@PKG_NAME@
+CacheDirectory=@PKG_NAME@
+
+# Hardening. numba/llvmlite compile at run time, so MemoryDenyWriteExecute stays off.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/etc/@PKG_NAME@
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,29 @@
+#!/bin/sh
+# Runs before the files are unpacked (.deb preinst and .rpm %pre).
+# Creates the system user that owns /etc/@PKG_NAME@ and runs the service.
+set -e
+
+PKG_NAME=@PKG_NAME@
+PKG_USER=@PKG_USER@
+
+if getent passwd "$PKG_USER" >/dev/null 2>&1; then
+    uid=$(id -u "$PKG_USER")
+    # Reuse a system user. Never take over a login user of the same name.
+    if [ "$uid" -ge 1000 ] && [ "$uid" -ne 65534 ]; then
+        echo "$PKG_NAME: user '$PKG_USER' exists as a regular user (UID $uid)." >&2
+        echo "$PKG_NAME: the service must not run under it; remove or rename that user first." >&2
+        exit 1
+    fi
+    exit 0
+fi
+
+nologin=/usr/sbin/nologin
+[ -x "$nologin" ] || nologin=/sbin/nologin
+if getent group "$PKG_USER" >/dev/null 2>&1; then
+    group_option="--gid $PKG_USER"
+else
+    group_option="--user-group"
+fi
+# shellcheck disable=SC2086 # group_option holds two words on purpose
+useradd --system $group_option --no-create-home --home-dir "/var/lib/$PKG_NAME" \
+    --shell "$nologin" --comment "Akkudoktor-EOS" "$PKG_USER"

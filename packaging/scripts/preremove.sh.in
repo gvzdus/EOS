@@ -1,0 +1,23 @@
+#!/bin/sh
+# Runs before the files are removed (.deb prerm and .rpm %preun).
+# .deb: $1 = remove (removal) or upgrade. .rpm: $1 = 0 (removal) or 1 (upgrade).
+set -e
+
+PKG_NAME=@PKG_NAME@
+
+# Byte code compiled on installation does not belong to the package: remove it before
+# the package files are replaced or removed.
+# Done with the shipped Python: minimal images (e.g. Amazon Linux 2023) have no find.
+"/opt/$PKG_NAME/venv/bin/python" -I -c '
+import pathlib, shutil, sys
+for cache in list(pathlib.Path(sys.argv[1]).rglob("__pycache__")):
+    shutil.rmtree(cache, ignore_errors=True)
+' "/opt/$PKG_NAME" 2>/dev/null || true
+
+case "$1" in
+    remove|0)
+        if [ -d /run/systemd/system ]; then
+            systemctl disable --now "$PKG_NAME.service" >/dev/null 2>&1 || true
+        fi
+        ;;
+esac
