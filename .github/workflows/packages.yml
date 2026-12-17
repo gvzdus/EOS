@@ -16,8 +16,9 @@ on:
   push:
     tags:
       - 'v*'
-    # Test repository phase only: build and test each push of the packaging branch
-    # (workflow_dispatch needs the workflow on the default branch). Remove before the PR.
+    # Test repository phase only: build, test and publish each push of the packaging
+    # branch (workflow_dispatch needs the workflow on the default branch). Remove before
+    # the PR, together with the branch condition of the publish job.
     branches:
       - 'feat/os-packages'
   workflow_dispatch:
@@ -55,6 +56,10 @@ jobs:
           python-version: "3.13"
 
       - name: Build
+        env:
+          # Releases get revision 1. Branch builds get the run number, so that a build of
+          # unchanged sources (same version) still replaces the packages published before.
+          PKG_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') && '1' || github.run_number }}
         run: packaging/build.sh ${{ matrix.arch }}
 
       - name: Install and run in all target distributions
@@ -69,9 +74,16 @@ jobs:
 
   publish:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') || inputs.publish
+      || github.ref == 'refs/heads/feat/os-packages'
     runs-on: ubuntu-24.04
     environment: packages
+    concurrency:
+      # One publish at a time across all refs: the repository is fetched, extended and
+      # uploaded as a whole.
+      group: packages-publish
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
 
