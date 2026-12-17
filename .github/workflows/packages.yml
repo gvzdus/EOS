@@ -16,6 +16,10 @@ on:
   push:
     tags:
       - 'v*'
+    # Test repository phase only: build and test each push of the packaging branch
+    # (workflow_dispatch needs the workflow on the default branch). Remove before the PR.
+    branches:
+      - 'feat/os-packages'
   workflow_dispatch:
     inputs:
       publish:
@@ -65,7 +69,7 @@ jobs:
 
   publish:
     needs: build
-    if: github.event_name == 'push' || inputs.publish
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
     runs-on: ubuntu-24.04
     environment: packages
     steps:
