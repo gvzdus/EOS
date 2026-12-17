@@ -18,8 +18,12 @@ install -d -o "$PKG_USER" -g "$PKG_USER" -m 0750 \
     "/etc/$PKG_NAME" "/var/lib/$PKG_NAME" "/var/cache/$PKG_NAME"
 
 # Byte code is not shipped: compile it once for the installed Python (takes a while).
-"/opt/$PKG_NAME/venv/bin/python" -I -m compileall -q -j 0 \
-    "/opt/$PKG_NAME/python" "/opt/$PKG_NAME/venv/lib" >/dev/null || true
+# .rpm compiles in %posttrans instead: on an update the %preun of the old package runs
+# after this script and removes the byte code again.
+if [ "$format" = deb ]; then
+    "/opt/$PKG_NAME/venv/bin/python" -I -m compileall -q -j 0 \
+        "/opt/$PKG_NAME/python" "/opt/$PKG_NAME/venv/lib" >/dev/null || true
+fi
 
 # Session key of EOSdash: random per installation, kept on updates.
 secrets="/etc/$PKG_NAME/secrets.env"

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Runs at the end of an .rpm transaction (%posttrans), after the scripts of an old
+# package version. Compiles the byte code, which is not shipped.
+set -e
+
+PKG_NAME=@PKG_NAME@
+
+"/opt/$PKG_NAME/venv/bin/python" -I -m compileall -q -j 0 \
+    "/opt/$PKG_NAME/python" "/opt/$PKG_NAME/venv/lib" >/dev/null || true

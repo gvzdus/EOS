@@ -22,6 +22,8 @@ deb:
   compression: xz
 rpm:
   compression: xz
+  scripts:
+    posttrans: /stage/posttrans.sh
 
 overrides:
   deb:

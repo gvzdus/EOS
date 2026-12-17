@@ -91,7 +91,7 @@ substitute() {
 }
 substitute /src/packaging/files/akkudoktor-eos.service.in "/stage/$PKG_NAME.service"
 cp /src/packaging/files/eos.env /stage/eos.env
-for script in preinstall postinstall preremove postremove; do
+for script in preinstall postinstall preremove postremove posttrans; do
     substitute "/src/packaging/scripts/$script.sh.in" "/stage/$script.sh"
     chmod 0755 "/stage/$script.sh"
 done

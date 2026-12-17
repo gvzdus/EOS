@@ -117,7 +117,8 @@ if [ "$format" = deb ]; then
 else
     dnf -q -y reinstall "$package" >/dev/null
 fi
-if [ "$format" = rpm ] && [ -n "${REPO_URL:-}" ]; then
+# After UPGRADE the installed package is the local, unsigned build.
+if [ "$format" = rpm ] && [ -n "${REPO_URL:-}" ] && [ -z "${UPGRADE:-}" ]; then
     rpm -q --qf '%{RSAHEADER:pgpsig}\n' "$PKG_NAME" | grep -qi "${REPO_KEY_FINGERPRINT: -16}" \
         || fail "package not signed with the repository key"
 fi
