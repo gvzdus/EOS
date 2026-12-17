@@ -76,38 +76,72 @@ pyc=$(find "/opt/$PKG_NAME" -name '*.pyc' | wc -l)
 
 step "run EOS as $PKG_USER with the settings of the service unit"
 unit="/usr/lib/systemd/system/$PKG_NAME.service"
-env_args=()
+unit_env=()
 while IFS= read -r line; do
-    for assignment in ${line#Environment=}; do env_args+=("$assignment"); done
+    for assignment in ${line#Environment=}; do unit_env+=("$assignment"); done
 done < <(grep '^Environment=' "$unit")
-while IFS= read -r line; do env_args+=("$line"); done \
-    < <(grep -h '^[A-Z]' "/etc/$PKG_NAME/eos.env" "/etc/$PKG_NAME/secrets.env" || true)
 exec_start=$(sed -n 's/^ExecStart=//p' "$unit")
 install -d -o "$PKG_USER" -g "$PKG_USER" "/var/cache/$PKG_NAME"
 cd "/var/lib/$PKG_NAME"
-# shellcheck disable=SC2086 # exec_start is a command line
-setpriv --reuid="$PKG_USER" --regid="$PKG_USER" --init-groups \
-    env -i PATH=/usr/bin:/bin "${env_args[@]}" $exec_start > /tmp/eos.log 2>&1 &
-eos_pid=$!
 
-ok=""
-for _ in $(seq 1 120); do
-    if curl -fsS http://127.0.0.1:8503/v1/health > /tmp/health.json 2>/dev/null; then ok=1; break; fi
-    kill -0 "$eos_pid" 2>/dev/null || break
-    sleep 2
-done
-[ -n "$ok" ] || { tail -40 /tmp/eos.log; fail "EOS did not answer /v1/health"; }
-echo "EOS health: $(cat /tmp/health.json)"
-for _ in $(seq 1 60); do
-    curl -fsS -o /dev/null http://127.0.0.1:8504/ 2>/dev/null && break
-    sleep 2
-done
-curl -fsS -o /dev/null http://127.0.0.1:8504/ || { tail -40 /tmp/eos.log; fail "EOSdash not reachable"; }
-echo "EOSdash answers on 8504"
+start_eos() {  # start EOS like the service unit does, with eos.env and secrets.env
+    local env_args=("${unit_env[@]}")
+    while IFS= read -r line; do env_args+=("$line"); done \
+        < <(grep -h '^[A-Z]' "/etc/$PKG_NAME/eos.env" "/etc/$PKG_NAME/secrets.env" || true)
+    # shellcheck disable=SC2086 # exec_start is a command line
+    setpriv --reuid="$PKG_USER" --regid="$PKG_USER" --init-groups \
+        env -i PATH=/usr/bin:/bin "${env_args[@]}" $exec_start > /tmp/eos.log 2>&1 &
+    eos_pid=$!
+    local ok=""
+    for _ in $(seq 1 120); do
+        if curl -fsS http://127.0.0.1:8503/v1/health > /tmp/health.json 2>/dev/null; then ok=1; break; fi
+        kill -0 "$eos_pid" 2>/dev/null || break
+        sleep 2
+    done
+    [ -n "$ok" ] || { tail -40 /tmp/eos.log; fail "EOS did not answer /v1/health"; }
+    echo "EOS health: $(cat /tmp/health.json)"
+    for _ in $(seq 1 60); do
+        curl -fsS -o /dev/null http://127.0.0.1:8504/ 2>/dev/null && break
+        sleep 2
+    done
+    curl -fsS -o /dev/null http://127.0.0.1:8504/ || { tail -40 /tmp/eos.log; fail "EOSdash not reachable"; }
+    echo "EOSdash answers on 8504"
+}
+
+stop_eos() { kill "$eos_pid"; wait "$eos_pid" 2>/dev/null || true; }
+
+listen_address() {  # listen_address <port>: IPv4 address the port listens on
+    local hex_port
+    hex_port=$(printf '%04X' "$1")
+    awk -v p=":$hex_port" '$4 == "0A" && substr($2, 9) == p { print substr($2, 1, 8) }' \
+        /proc/net/tcp | head -1 | sed 's/^00000000$/0.0.0.0/; s/^0100007F$/127.0.0.1/'
+}
+
+check_listen() {  # check_listen <address>: EOS and EOSdash listen on this address
+    local port
+    for port in 8503 8504; do
+        [ "$(listen_address "$port")" = "$1" ] \
+            || fail "port $port listens on '$(listen_address "$port")', expected $1"
+    done
+    echo "EOS and EOSdash listen on $1"
+}
+
+start_eos
 [ -f "/etc/$PKG_NAME/EOS.config.json" ] && echo "EOS wrote /etc/$PKG_NAME/EOS.config.json"
-if ss -ltn 2>/dev/null | grep -q '0.0.0.0:850[34]'; then fail "EOS listens on all interfaces"; fi
+check_listen 127.0.0.1
 grep -iE 'error|traceback' /tmp/eos.log | head -5 || true
-kill "$eos_pid"; wait "$eos_pid" 2>/dev/null || true
+stop_eos
+
+step "open to the network as the installation hint says"
+cp "/etc/$PKG_NAME/eos.env" /tmp/eos.env.orig
+sed -i 's/^#\(EOS_SERVER__HOST=0\.0\.0\.0\)$/\1/; s/^#\(EOS_SERVER__EOSDASH_HOST=0\.0\.0\.0\)$/\1/' \
+    "/etc/$PKG_NAME/eos.env"
+[ "$(grep -c '^EOS_SERVER__[A-Z_]*HOST=0\.0\.0\.0$' "/etc/$PKG_NAME/eos.env")" = 2 ] \
+    || fail "the HOST lines of the hint are not in eos.env"
+start_eos
+check_listen 0.0.0.0
+stop_eos
+cp /tmp/eos.env.orig "/etc/$PKG_NAME/eos.env"
 
 step "reinstall keeps configuration"
 echo "# local change" >> "/etc/$PKG_NAME/eos.env"

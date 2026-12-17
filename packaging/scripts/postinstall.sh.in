@@ -38,6 +38,21 @@ if [ ! -e "$secrets" ]; then
     chown "$PKG_USER:$PKG_USER" "$secrets"
 fi
 
+# First installation: say where EOS listens and how to open it to the network.
+if [ "$action" = install ]; then
+    cat <<EOF
+$PKG_NAME: EOS listens on this computer only:
+  REST API  http://127.0.0.1:8503
+  EOSdash   http://127.0.0.1:8504
+To reach EOS from the network, uncomment these lines in /etc/$PKG_NAME/eos.env:
+  EOS_SERVER__HOST=0.0.0.0
+  EOS_SERVER__EOSDASH_HOST=0.0.0.0
+and run: systemctl restart $PKG_NAME
+The REST API has no login: everyone who can reach it can read and change the
+configuration. A reverse proxy with login or an SSH tunnel is the safer way.
+EOF
+fi
+
 # No systemd as PID 1 (containers, chroots): nothing to start.
 [ -d /run/systemd/system ] || exit 0
 
