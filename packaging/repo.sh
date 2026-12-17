@@ -6,6 +6,9 @@
 #   REPO_SSH_KEY           SSH key for REPO_UPLOAD_TARGET (needed with --publish)
 #   REPO_KNOWN_HOSTS       known_hosts with the host key of the server
 #                          (default: ~/.ssh/known_hosts)
+#   REPO_PACKAGES_DIR      folder with the packages to add (default: dist/packages/)
+#   REPO_REMOVE            space-separated file name patterns of packages to remove from
+#                          the repository, e.g. '*~dev2612161831263021-[12][._]*'
 # Without --publish the repository is only built in dist/repo/. With --publish the current
 # repository is fetched first, the new packages from dist/packages/ are added, and the
 # result is uploaded (files that are no longer part of it are deleted on the server).
@@ -21,7 +24,8 @@ publish=""
 key_file=${REPO_SIGNING_KEY_FILE:?set REPO_SIGNING_KEY_FILE to the armored private signing key}
 
 repo="$root/dist/repo"
-mkdir -p "$repo"
+packages_dir=${REPO_PACKAGES_DIR:-$root/dist/packages}
+mkdir -p "$repo" "$packages_dir"
 
 # rsync runs in the container: GNU rsync on both ends (the openrsync of macOS hangs with
 # the GNU rsync of the server on large files). Keepalives end dead connections, which
@@ -39,12 +43,13 @@ ssh_command+=" -o UserKnownHostsFile=/run/known_hosts -o StrictHostKeyChecking=y
 run_repo_build() {
     "$engine" run --rm \
         -v "$root:/src:ro" \
-        -v "$root/dist/packages:/packages:ro" \
+        -v "$packages_dir:/packages:ro" \
         -v "$repo:/repo" \
         -v "$key_file:/run/signing-key.asc:ro" \
         "${ssh_mounts[@]}" \
         -e REPO_SSH_COMMAND="$ssh_command" \
         -e REPO_PUBLISH="$publish" \
+        -e REPO_REMOVE="${REPO_REMOVE:-}" \
         "$REPO_IMAGE" /bin/bash /src/packaging/scripts/repo-inside.sh
 }
 

@@ -44,6 +44,21 @@ for rpm_file in /packages/*.rpm; do
     rpmsign --macros "/usr/lib/rpm/macros:/tmp/rpmmacros" --addsign "$rpm_dir/$arch/$(basename "$rpm_file")" >/dev/null
 done
 
+# --- Remove packages on request -------------------------------------------------------
+# REPO_REMOVE: space-separated file name patterns, matched against the package files only.
+if [ -n "${REPO_REMOVE:-}" ]; then
+    read -r -a remove_patterns <<< "$REPO_REMOVE"
+    for pattern in "${remove_patterns[@]}"; do
+        for folder in "$pool" "$rpm_dir/x86_64" "$rpm_dir/aarch64"; do
+            for package_file in "$folder"/$pattern; do
+                case "$package_file" in
+                    *.deb|*.rpm) echo "  removing ${package_file#/repo/}"; rm -f "$package_file" ;;
+                esac
+            done
+        done
+    done
+fi
+
 # --- Keep the newest versions only ----------------------------------------------------
 prune() {  # prune <folder> <glob>: keep the newest REPO_KEEP_VERSIONS files by version
     local files
